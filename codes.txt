@@ -1,0 +1,159 @@
+library(Seurat)
+library(scplotter)
+library(qs)
+library(tidyverse)
+library(openxlsx)
+library(tidydr)
+library(ggsc)
+library(scRNAtoolVis)
+#DimPlot(tsne)
+set.seed(114514)
+p <- clusterCornerAxes(object =sc_data,clusterCol = "Celltype",pSize = 1.5,cellLabel = F,cellLabelSize =4,reduction = 'tsne',noSplit = T) + scale_color_manual(name="Cell Type",values = colours)
+p
+ggsave("./celltype_tsne_1_no_lable.pdf",p,height = 7,width = 8,device = cairo_pdf)
+ggsave("./celltype_tsne_1_no_lable.png",p,height = 7,width = 8,dpi=300)
+p <- clusterCornerAxes(object =sc_data,clusterCol = "Celltype",pSize = 1.5,nrow = 2,cellLabel = F,groupFacet = "orig.ident",cellLabelSize =4,reduction = 'tsne',noSplit = F)+scale_color_manual(name="Cell Type",values = colours)
+ggsave("./celltype_tsne_1_split_no_lable.pdf",p,height = 20,width = 10,device = cairo_pdf)
+ggsave("./celltype_tsne_1_split_no_lable.png",p,height = 20,width = 10,dpi=300)
+
+#Cell proportion bar chart
+Sum <- table(sc_data$orig.ident,sc_data$Celltype)
+Sum_pct <- as.data.frame(t(Sum)) %>% group_by(Var2) %>% mutate( Freq_pct =Freq/sum(Freq)*100) %>% dplyr::select(-"Freq") 
+Sum_pct_1 <- Sum_pct %>% pivot_wider(names_from = "Var2", values_from = "Freq_pct") %>% column_to_rownames("Var1") %>% t() %>% as.data.frame()
+write.xlsx(Sum,"Celltype_sum_sample.xlsx",rowNames=T)
+write.xlsx(Sum_pct_1,"Celltype_sum_pct_sample.xlsx",rowNames=T)
+p <- ggplot(Sum_pct) + geom_bar(aes(x=Var2,y=Freq_pct,fill=Var1),stat = "identity",width = 0.5,color="black") +
+  scale_fill_manual(name="Cell Type",values = colours)+
+  theme_bw()  +theme(legend.position = "right",  
+                     panel.grid = element_blank(), 
+                     axis.text.y = element_text(color = "black",),  # Bold for y-axis text
+                     axis.text.x = element_text(color = "black",angle = 45,hjust = 1))+labs(x="",y="Percentage",title = "")
+p
+ggsave("./celltype_Stacked_sample_1.pdf",p,height = 6,width = 7,device = cairo_pdf)
+ggsave("./celltype_Stacked_sample_1.png",p,height = 6,width = 7,dpi=300)
+p <- plotthis::TrendPlot(Sum_pct, x = "Var2", y = "Freq_pct", group_by = "Var1",scale_y = TRUE)+theme_bw()+
+  scale_fill_manual(name="Cell Type",values = colours)  +theme(legend.position = "right",  
+                     panel.grid = element_blank(), 
+                     axis.text.y = element_text(color = "black",),  # Bold for y-axis text
+                     axis.text.x = element_text(color = "black",angle = 45,hjust = 1))+labs(x="",y="Percentage",title = "")
+p
+ggsave("./celltype_Stacked_sample_2.pdf",p,height = 6,width = 7,device = cairo_pdf)
+ggsave("./celltype_Stacked_sample_2.png",p,height = 6,width = 7,dpi=300)
+
+#FeaturePlot
+genes <- c("Ccl2", "Ccl4", "Ccl5", "Il1b", "Pf4")
+for (e in 1:length(genes)){
+p1 <- FeaturePlot(subset(sc_data, Group %in% "proSTING+proCOX2"), 
+           features = genes[e], 
+           cols = c('#323232','#D4D4D4','#FF0000'), 
+           pt.size = 0.5) & 
+  theme_bw() & 
+  theme(axis.line = element_blank(),
+        panel.grid.major = element_blank(), 
+        panel.grid.minor = element_blank(),
+        axis.text = element_blank(),
+        axis.ticks = element_blank(),
+        axis.title = element_blank()) & 
+  ggtitle(paste("proSTING+proCOX2",genes[e], 'Expression')) &
+  scale_color_gradientn(
+    colours = c('#FFFACE', '#FFD704', '#E80000'),
+    values = scales::rescale(c(1, 1.5, 3)),  
+    breaks = c(1, 1.5, 2.0, 2.5, 3)  
+  )
+p2 <- FeaturePlot(subset(sc_data, Group %in% "proSTING-NP"), 
+           features = genes[e], 
+           cols = c('#323232','#D4D4D4','#FF0000'), 
+           pt.size = 0.5) & 
+  theme_bw() & 
+  theme(axis.line = element_blank(),
+        panel.grid.major = element_blank(), 
+        panel.grid.minor = element_blank(),
+        axis.text = element_blank(),
+        axis.ticks = element_blank(),
+        axis.title = element_blank()) & 
+  ggtitle(paste("proSTING-NP",genes[e], 'Expression')) &
+  scale_color_gradientn(
+    colours = c('#FFFACE', '#FFD704', '#E80000'),
+    values = scales::rescale(c(1, 1.5, 3)),  
+    breaks = c(1, 1.5, 2.0, 2.5, 3)  
+  )
+p3 <- p1|p2
+ggsave(paste0(genes[e],"_FeaturePlot.png"),p3,height = 5,width = 12,dpi=300)
+ggsave(paste0(genes[e],"_FeaturePlot.pdf"),p3,height = 5,width = 12)
+} 
+
+#VlnPlot
+library(ggpubr)
+genes <- c("Ccl2", "Ccl4", "Ccl5", "Il1b", "Pf4")
+exp_data <- FetchData(sc_data, vars = c(genes, "Group"))
+library(tidyr)
+exp_long <- pivot_longer(exp_data, cols = genes, names_to = "gene", values_to = "expression")
+ggplot(exp_long, aes(x = Group, y = expression, fill = Group)) +
+  geom_violin(scale = "width", alpha = 0.2, trim = TRUE) +  # 调整透明度为0.6
+  geom_point(position = position_jitter(width = 0.2, height = 0), 
+             size = 0.2, alpha = 0.4, color = "black") +  # 添加散点
+  facet_wrap(~gene, scales = "free_y") +
+  stat_compare_means(
+    method = "wilcox.test",
+    comparisons = list(unique(T$Group)),
+    label = "p.signif",
+    symnum.args = list(
+      cutpoints = c(0, 0.001, 0.01, 0.05, 1),
+      symbols = c("***", "**", "*", "ns")
+    )
+  ) +
+  labs(title = "Gene Expression by Group") +
+  theme_bw()
+
+#Gene Set Scoring
+all_scores <- data.frame(row.names = colnames(sc_data))
+sc_data$Celltype_group <- paste0(sc_data$Celltype,'_',sc_data$Group)
+for (pathway_name in names(geneset_list)) {
+  gene_list <- geneset_list[[pathway_name]]
+
+  available_genes <- intersect(gene_list, rownames(sc_data))
+  missing_genes <- setdiff(gene_list, rownames(sc_data))
+  
+  if(length(available_genes) < 2) {
+    warning(sprintf("Only %d gene(s) from '%s' are present in the Seurat object. Skipping this gene set.", length(available_genes), pathway_name))
+    next 
+  }
+  
+  if(length(missing_genes) > 0) {
+    message(sprintf("Note: %d gene(s) from '%s' are missing in the Seurat object. Using the available %d genes.", 
+                    length(missing_genes), pathway_name, length(available_genes)))
+  }
+
+  sc_data <- AddModuleScore(sc_data, 
+                           features = list(available_genes), 
+                           name = pathway_name, 
+                           seed = 123) 
+  
+
+  score_column_name <- paste0(pathway_name, "1")
+  all_scores[[pathway_name]] <- sc_data@meta.data[[score_column_name]]
+
+  sc_data@meta.data[[score_column_name]] <- NULL
+}
+sc_data@meta.data <- cbind(sc_data@meta.data, all_scores)
+
+#Heatmap
+celltypes <- sc_data@meta.data$Celltype_group 
+avg_scores <- aggregate(all_scores, by = list(celltype = celltypes), mean)
+options(repr.plot.width=25, repr.plot.height=8) 
+rownames(avg_scores) <- avg_scores$celltype
+avg_scores_matrix <- as.matrix(avg_scores[, -1]) 
+library(pheatmap)
+avg_scores_matrix <- scale(avg_scores_matrix)
+p <- pheatmap(avg_scores_matrix,
+         main = "Pathway Activity Score by Cell Type",
+         color = colorRampPalette(c('#5282b6', "#D73526"))(100), 
+         scale = "row", 
+         cluster_rows = F, 
+         cluster_cols = F, 
+         angle_col = 90, 
+         display_numbers = FALSE, 
+         fontsize_row = 10,
+         fontsize_col = 8,
+         treeheight_row = 15, 
+         treeheight_col = 15) 
